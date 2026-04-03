@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Multi-Cam Security Dashboard</title>
+    <style>
+        body { font-family: sans-serif; background: #1a1a1a; color: white; padding: 20px; }
+        .grid { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
+        .cam-box { 
+            border: 4px solid #333; 
+            padding: 10px; 
+            border-radius: 12px; 
+            background: #222;
+            transition: all 0.3s;
+        }
+        /* Alarm State */
+        .alarm { border-color: #ff4444; background-color: #441111; box-shadow: 0 0 20px #ff4444; }
+        
+        /* Popup Modal */
+        #alertModal {
+            display: none;
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: white; color: black;
+            padding: 30px; border-radius: 15px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            z-index: 1000; text-align: center;
+        }
+        .overlay {
+            display: none;
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7); z-index: 999;
+        }
+        button { padding: 10px 20px; cursor: pointer; border-radius: 5px; border: none; background: #444; color: white; }
+        #btnStart { background: #28a745; margin-bottom: 20px; font-size: 1.2em; }
+    </style>
+</head>
+<body>
+    <h1>Security Command Center</h1>
+    
+    <button id="btnStart" onclick="unlockAudio()">▶ START MONITORING SYSTEM</button>
+
+    <div class="grid">
+        {% for cid in cam_ids %}
+        <div class="cam-box" id="container_{{ cid }}">
+            <h3 style="margin-top:0;">{{ cid }}</h3>
+            <img src="{{ url_for('video_feed', cam_id=cid) }}" width="480">
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="overlay" id="overlay"></div>
+    <div id="alertModal">
+        <h2 style="color: red;">🚨 EMERGENCY: FALL DETECTED</h2>
+        <p id="alertText"></p>
+        <p><small>This alert will auto-clear in <span id="timer">120</span>s</small></p>
+        <button onclick="resetSystem()" style="background: #ff4444; font-weight: bold;">DISMISS ALERT</button>
+    </div>
+
+    <audio id="alarmSound" loop>
+        <source src="{{ url_for('static', filename='alert.mp3') }}" type="audio/mpeg">
+    </audio>
+
+    <script>
+        const alarm = document.getElementById('alarmSound');
+        const modal = document.getElementById('alertModal');
+        const overlay = document.getElementById('overlay');
+        const timerDisplay = document.getElementById('timer');
+        let autoResetTimer = null;
+        let countdownInterval = null;
+        function unlockAudio() {
+            alarm.play().then(() => {
+            console.log("Audio Unlocked Successfully!");
+            alarm.pause();
+            }).catch(error => {
+            console.error("Audio Blocked by Browser:", error);
+        });
+}
+        function unlockAudio() {
+            alarm.play().then(() => {
+                alarm.pause();
+                document.getElementById('btnStart').innerText = "✅ SYSTEM ARMED";
+                document.getElementById('btnStart').disabled = true;
+            });
+        }
+
+        function resetSystem() {
+            // Stop sound and hide popups
+            alarm.pause();
+            alarm.currentTime = 0;
+            modal.style.display = "none";
+            overlay.style.display = "none";
+            
+            // Remove red borders from all boxes
+            document.querySelectorAll('.cam-box').forEach(box => box.classList.remove('alarm'));
+            
+            // Clear timers
+            clearTimeout(autoResetTimer);
+            clearInterval(countdownInterval);
+        }
+
+        const socket = new WebSocket('ws://' + location.host + '/ws');
+        
+        socket.onmessage = function(event) {
+            if (event.data.startsWith("FALL:")) {
+                const camId = event.data.split(":")[1];
+                
+                // 1. UI Highlight
+                const box = document.getElementById("container_" + camId);
+                if(box) box.classList.add("alarm");
+
+                // 2. Play Sound
+                alarm.play();
+
+                // 3. Show Popup
+                document.getElementById("alertText").innerText = "Incident detected on: " + camId;
+                modal.style.display = "block";
+                overlay.style.display = "block";
+
+                // 4. Set 2-minute Auto-Reset (120,000ms)
+                resetSystem(); // Clear any existing timer first
+                
+                let timeLeft = 120;
+                timerDisplay.innerText = timeLeft;
+                
+                countdownInterval = setInterval(() => {
+                    timeLeft--;
+                    timerDisplay.innerText = timeLeft;
+                }, 1000);
+
+                autoResetTimer = setTimeout(() => {
+                    resetSystem();
+                }, 120000);
+            }
+        };
+
+        socket.onclose = () => console.log("Disconnected from server");
+    </script>
+</body>
+</html>

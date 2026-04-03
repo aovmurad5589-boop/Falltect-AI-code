@@ -1,0 +1,12 @@
+{
+    "discord_guild_ids": [
+        "849130446642085888"
+    ],
+    "cameras": [
+        {
+            "source": 0,
+            "height_cm": 130,
+            "tilt_angle": 60
+        }
+    ]
+}
